@@ -6,6 +6,7 @@
 
   const state = {
     mode: 'student', // 'student' | 'board' | 'admin'
+    isAdminEntry: false,
     adminTab: 'control', // 'control' | 'voters' | 'positions' | 'import'
     publicState: null,
     adminData: null,
@@ -202,6 +203,9 @@
   // ==========================================
 
   function setMode(mode) {
+    if (!state.isAdminEntry && mode === 'admin') {
+      mode = 'student';
+    }
     state.mode = mode;
     $all('.nav-pill[data-mode]').forEach(function(btn) {
       btn.classList.toggle('active', btn.getAttribute('data-mode') === mode);
@@ -238,7 +242,9 @@
     const el = document.getElementById(containerId);
     if (!el) return;
     if (!cfg.googleClientId) {
-      el.innerHTML = '<div class="alert alert-warning">尚未設定 Google OAuth 用戶端 ID（GOOGLE_CLIENT_ID），請點右上角 ⚙️ 完成設定。</div>';
+      el.innerHTML = state.isAdminEntry
+        ? '<div class="alert alert-warning">尚未設定 Google OAuth 用戶端 ID（GOOGLE_CLIENT_ID），請點右上角 ⚙️ 完成設定。</div>'
+        : '<div class="alert alert-warning">系統尚未完成 Google 登入設定，請聯絡老師確認。</div>';
       return;
     }
 
@@ -372,13 +378,21 @@
     const container = $('#view-student');
     const cfg = API.getConfig();
     if (!cfg.gasUrl) {
-      container.innerHTML =
-        '<div class="narrow card">' +
-          '<h2 style="margin-top:0;">尚未設定連線</h2>' +
-          '<p class="muted">請先點右上角 <b>⚙️ 設定</b>，填入 GAS 網頁應用程式網址與 Google OAuth 用戶端 ID。</p>' +
-          '<button class="btn btn-primary" id="stu-open-cfg">開啟連線設定</button>' +
-        '</div>';
-      $('#stu-open-cfg').onclick = openSettingsModal;
+      if (state.isAdminEntry) {
+        container.innerHTML =
+          '<div class="narrow card">' +
+            '<h2 style="margin-top:0;">尚未設定連線</h2>' +
+            '<p class="muted">請先點右上角 <b>⚙️ 設定</b>，填入 GAS 網頁應用程式網址與 Google OAuth 用戶端 ID。</p>' +
+            '<button class="btn btn-primary" id="stu-open-cfg">開啟連線設定</button>' +
+          '</div>';
+        $('#stu-open-cfg').onclick = openSettingsModal;
+      } else {
+        container.innerHTML =
+          '<div class="narrow card">' +
+            '<h2 style="margin-top:0;">系統準備中</h2>' +
+            '<p class="muted">投票系統尚未完成連線設定，請稍候或向老師確認。</p>' +
+          '</div>';
+      }
       return;
     }
 
@@ -1771,11 +1785,17 @@
       API.setGoogleToken('');
     }
 
-    // 支援網址參數 ?mode=admin 或 ?mode=board
+    // 支援網址參數 ?mode=admin 或 ?mode=board（僅管理網址顯示老師後台與連線設定按鈕）
     const params = new URLSearchParams(location.search);
     const initialMode = params.get('mode');
-    if (initialMode === 'admin' || initialMode === 'board' || initialMode === 'student') {
+    state.isAdminEntry = (initialMode === 'admin' || params.get('admin') === '1' || !!API.getAdminToken());
+    $('#btn-nav-admin').classList.toggle('hidden', !state.isAdminEntry);
+    $('#btn-open-settings').classList.toggle('hidden', !state.isAdminEntry);
+
+    if (initialMode === 'board' || initialMode === 'student' || (initialMode === 'admin' && state.isAdminEntry)) {
       state.mode = initialMode;
+    } else {
+      state.mode = 'student';
     }
 
     setMode(state.mode);
